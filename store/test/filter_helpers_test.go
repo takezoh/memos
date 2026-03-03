@@ -94,16 +94,28 @@ type AttachmentBuilder struct {
 	attachment *store.Attachment
 }
 
+// testDefaultStorageType returns the storage type appropriate for the current driver.
+// DynamoDB requires S3; SQL drivers default to UNSPECIFIED (blob stored in DB).
+func testDefaultStorageType() storepb.AttachmentStorageType {
+	if getDriverFromEnv() == "dynamodb" {
+		return storepb.AttachmentStorageType_S3
+	}
+	return storepb.AttachmentStorageType_ATTACHMENT_STORAGE_TYPE_UNSPECIFIED
+}
+
 // NewAttachmentBuilder creates a new attachment builder with required fields.
 func NewAttachmentBuilder(creatorID int32) *AttachmentBuilder {
-	return &AttachmentBuilder{
-		attachment: &store.Attachment{
-			UID:       shortuuid.New(),
-			CreatorID: creatorID,
-			Blob:      []byte("test"),
-			Size:      1000,
-		},
+	storageType := testDefaultStorageType()
+	a := &store.Attachment{
+		UID:         shortuuid.New(),
+		CreatorID:   creatorID,
+		Size:        1000,
+		StorageType: storageType,
 	}
+	if storageType != storepb.AttachmentStorageType_S3 {
+		a.Blob = []byte("test")
+	}
+	return &AttachmentBuilder{attachment: a}
 }
 
 func (b *AttachmentBuilder) Filename(filename string) *AttachmentBuilder {
@@ -123,6 +135,11 @@ func (b *AttachmentBuilder) MemoID(memoID *int32) *AttachmentBuilder {
 
 func (b *AttachmentBuilder) Size(size int64) *AttachmentBuilder {
 	b.attachment.Size = size
+	return b
+}
+
+func (b *AttachmentBuilder) StorageType(st storepb.AttachmentStorageType) *AttachmentBuilder {
+	b.attachment.StorageType = st
 	return b
 }
 

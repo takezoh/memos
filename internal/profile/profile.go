@@ -103,5 +103,9 @@ func (p *Profile) Validate() error {
 		p.DSN = filepath.Join(dataDir, dbFile)
 	}
 
+	if p.Driver == "dynamodb" && p.DSN == "" {
+		return errors.New("DSN is required for DynamoDB driver (format: dynamodb://region[?endpoint=URL&table_prefix=PREFIX])")
+	}
+
 	return nil
 }

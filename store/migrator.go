@@ -98,6 +98,9 @@ func validateMigrationFileName(filename string) error {
 // It checks the current schema version and applies any necessary migrations.
 // It also seeds the database with initial data if in demo mode.
 func (s *Store) Migrate(ctx context.Context) error {
+	if s.driver.GetDB() == nil {
+		return errors.Errorf("driver %q does not support file-based SQL migrations", s.profile.Driver)
+	}
 	if err := s.preMigrate(ctx); err != nil {
 		return errors.Wrap(err, "failed to pre-migrate")
 	}

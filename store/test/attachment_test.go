@@ -16,12 +16,13 @@ func TestAttachmentStore(t *testing.T) {
 	ctx := context.Background()
 	ts := NewTestingStore(ctx, t)
 	_, err := ts.CreateAttachment(ctx, &store.Attachment{
-		UID:       shortuuid.New(),
-		CreatorID: 101,
-		Filename:  "test.epub",
-		Blob:      []byte("test"),
-		Type:      "application/epub+zip",
-		Size:      637607,
+		UID:         shortuuid.New(),
+		CreatorID:   101,
+		Filename:    "test.epub",
+		Blob:        []byte("test"),
+		Type:        "application/epub+zip",
+		Size:        637607,
+		StorageType: testDefaultStorageType(),
 	})
 	require.NoError(t, err)
 
@@ -70,32 +71,35 @@ func TestAttachmentStoreWithFilter(t *testing.T) {
 	ts := NewTestingStore(ctx, t)
 
 	_, err := ts.CreateAttachment(ctx, &store.Attachment{
-		UID:       shortuuid.New(),
-		CreatorID: 101,
-		Filename:  "test.png",
-		Blob:      []byte("test"),
-		Type:      "image/png",
-		Size:      1000,
+		UID:         shortuuid.New(),
+		CreatorID:   101,
+		Filename:    "test.png",
+		Blob:        []byte("test"),
+		Type:        "image/png",
+		Size:        1000,
+		StorageType: testDefaultStorageType(),
 	})
 	require.NoError(t, err)
 
 	_, err = ts.CreateAttachment(ctx, &store.Attachment{
-		UID:       shortuuid.New(),
-		CreatorID: 101,
-		Filename:  "test.jpg",
-		Blob:      []byte("test"),
-		Type:      "image/jpeg",
-		Size:      2000,
+		UID:         shortuuid.New(),
+		CreatorID:   101,
+		Filename:    "test.jpg",
+		Blob:        []byte("test"),
+		Type:        "image/jpeg",
+		Size:        2000,
+		StorageType: testDefaultStorageType(),
 	})
 	require.NoError(t, err)
 
 	_, err = ts.CreateAttachment(ctx, &store.Attachment{
-		UID:       shortuuid.New(),
-		CreatorID: 101,
-		Filename:  "test.pdf",
-		Blob:      []byte("test"),
-		Type:      "application/pdf",
-		Size:      3000,
+		UID:         shortuuid.New(),
+		CreatorID:   101,
+		Filename:    "test.pdf",
+		Blob:        []byte("test"),
+		Type:        "application/pdf",
+		Size:        3000,
+		StorageType: testDefaultStorageType(),
 	})
 	require.NoError(t, err)
 
@@ -130,12 +134,13 @@ func TestAttachmentUpdate(t *testing.T) {
 	ts := NewTestingStore(ctx, t)
 
 	attachment, err := ts.CreateAttachment(ctx, &store.Attachment{
-		UID:       shortuuid.New(),
-		CreatorID: 101,
-		Filename:  "original.png",
-		Blob:      []byte("test"),
-		Type:      "image/png",
-		Size:      1000,
+		UID:         shortuuid.New(),
+		CreatorID:   101,
+		Filename:    "original.png",
+		Blob:        []byte("test"),
+		Type:        "image/png",
+		Size:        1000,
+		StorageType: testDefaultStorageType(),
 	})
 	require.NoError(t, err)
 
@@ -162,12 +167,13 @@ func TestAttachmentGetByUID(t *testing.T) {
 
 	uid := shortuuid.New()
 	_, err := ts.CreateAttachment(ctx, &store.Attachment{
-		UID:       uid,
-		CreatorID: 101,
-		Filename:  "test.png",
-		Blob:      []byte("test"),
-		Type:      "image/png",
-		Size:      1000,
+		UID:         uid,
+		CreatorID:   101,
+		Filename:    "test.png",
+		Blob:        []byte("test"),
+		Type:        "image/png",
+		Size:        1000,
+		StorageType: testDefaultStorageType(),
 	})
 	require.NoError(t, err)
 
@@ -194,12 +200,13 @@ func TestAttachmentListWithPagination(t *testing.T) {
 	// Create 5 attachments
 	for i := 0; i < 5; i++ {
 		_, err := ts.CreateAttachment(ctx, &store.Attachment{
-			UID:       shortuuid.New(),
-			CreatorID: 101,
-			Filename:  fmt.Sprintf("test%d.png", i),
-			Blob:      []byte("test"),
-			Type:      "image/png",
-			Size:      int64(1000 + i),
+			UID:         shortuuid.New(),
+			CreatorID:   101,
+			Filename:    fmt.Sprintf("test%d.png", i),
+			Blob:        []byte("test"),
+			Type:        "image/png",
+			Size:        int64(1000 + i),
+			StorageType: testDefaultStorageType(),
 		})
 		require.NoError(t, err)
 	}

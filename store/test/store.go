@@ -31,8 +31,10 @@ func NewTestingStore(ctx context.Context, t *testing.T) *store.Store {
 	}
 
 	store := store.New(dbDriver, profile)
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("failed to migrate db: %v", err)
+	if dbDriver.GetDB() != nil {
+		if err := store.Migrate(ctx); err != nil {
+			t.Fatalf("failed to migrate db: %v", err)
+		}
 	}
 	return store
 }
@@ -89,6 +91,11 @@ func getTestingProfileForDriver(t *testing.T, driver string) *profile.Profile {
 		dsn = GetMySQLDSN(t)
 	case "postgres":
 		dsn = GetPostgresDSN(t)
+	case "dynamodb":
+		endpoint := GetDynamoDBEndpoint(t)
+		// Each test gets its own table prefix to ensure isolation.
+		tablePrefix := fmt.Sprintf("test%d_", dbCounter.Add(1))
+		dsn = fmt.Sprintf("dynamodb://us-east-1?endpoint=%s&table_prefix=%s", endpoint, tablePrefix)
 	default:
 		t.Fatalf("unsupported driver: %s", driver)
 	}

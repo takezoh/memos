@@ -12,9 +12,19 @@ import (
 	"github.com/usememos/memos/store"
 )
 
+// requireSQLMigration skips the test when the driver does not support file-based
+// SQL migrations (e.g. DynamoDB, which initializes schema inside NewDB()).
+func requireSQLMigration(t *testing.T) {
+	t.Helper()
+	if getDriverFromEnv() == "dynamodb" {
+		t.Skip("SQL migration tests do not apply to DynamoDB")
+	}
+}
+
 // TestFreshInstall verifies that LATEST.sql applies correctly on a fresh database.
 // This is essentially what NewTestingStore already does, but we make it explicit.
 func TestFreshInstall(t *testing.T) {
+	requireSQLMigration(t)
 	t.Parallel()
 	ctx := context.Background()
 
@@ -37,6 +47,7 @@ func TestFreshInstall(t *testing.T) {
 // migrated database does not fail or cause issues. This simulates a
 // scenario where the server is restarted.
 func TestMigrationReRun(t *testing.T) {
+	requireSQLMigration(t)
 	t.Parallel()
 
 	ctx := context.Background()
@@ -60,6 +71,7 @@ func TestMigrationReRun(t *testing.T) {
 // TestMigrationWithData verifies that migration preserves data integrity.
 // Creates data, then re-runs migration and verifies data is still accessible.
 func TestMigrationWithData(t *testing.T) {
+	requireSQLMigration(t)
 	t.Parallel()
 
 	ctx := context.Background()
@@ -90,6 +102,7 @@ func TestMigrationWithData(t *testing.T) {
 // TestMigrationMultipleReRuns verifies that migration is idempotent
 // even when run multiple times in succession.
 func TestMigrationMultipleReRuns(t *testing.T) {
+	requireSQLMigration(t)
 	t.Parallel()
 
 	ctx := context.Background()

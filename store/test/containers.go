@@ -46,6 +46,11 @@ var (
 	// Network for container communication.
 	testDockerNetwork atomic.Pointer[testcontainers.DockerNetwork]
 	testNetworkOnce   sync.Once
+
+	// DynamoDB Local container.
+	dynamodbContainer    atomic.Pointer[testcontainers.Container]
+	dynamodbOnce         sync.Once
+	dynamodbEndpointOnce atomic.Value // stores string
 )
 
 // getTestNetwork creates or returns the shared Docker network for container communication.
@@ -227,6 +232,48 @@ func GetPostgresDSN(t *testing.T) string {
 	return strings.Replace(dsn, "/init_db?", "/"+dbName+"?", 1)
 }
 
+// GetDynamoDBEndpoint starts a DynamoDB Local container (if not already running) and returns its endpoint URL.
+func GetDynamoDBEndpoint(t *testing.T) string {
+	ctx := context.Background()
+
+	dynamodbOnce.Do(func() {
+		req := testcontainers.ContainerRequest{
+			Image:        "amazon/dynamodb-local:latest",
+			ExposedPorts: []string{"8000/tcp"},
+			WaitingFor:   wait.ForListeningPort("8000/tcp").WithStartupTimeout(60 * time.Second),
+			Cmd:          []string{"-jar", "DynamoDBLocal.jar", "-sharedDb", "-inMemory"},
+		}
+		ctr, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
+			ContainerRequest: req,
+			Started:          true,
+		})
+		if err != nil {
+			t.Fatalf("failed to start DynamoDB Local container: %v", err)
+		}
+
+		ptr := &ctr
+		dynamodbContainer.Store(ptr)
+
+		host, err := ctr.Host(ctx)
+		if err != nil {
+			t.Fatalf("failed to get DynamoDB Local host: %v", err)
+		}
+		port, err := ctr.MappedPort(ctx, "8000/tcp")
+		if err != nil {
+			t.Fatalf("failed to get DynamoDB Local port: %v", err)
+		}
+
+		endpoint := fmt.Sprintf("http://%s:%s", host, port.Port())
+		dynamodbEndpointOnce.Store(endpoint)
+	})
+
+	endpoint, ok := dynamodbEndpointOnce.Load().(string)
+	if !ok || endpoint == "" {
+		t.Fatal("DynamoDB Local container failed to start")
+	}
+	return endpoint
+}
+
 // TerminateContainers cleans up all running containers and network.
 // This is typically called from TestMain.
 func TerminateContainers() {
@@ -239,6 +286,10 @@ func TerminateContainers() {
 	}
 	if network := testDockerNetwork.Load(); network != nil {
 		_ = network.Remove(ctx)
+	}
+	if ptr := dynamodbContainer.Load(); ptr != nil {
+		ctr := *ptr
+		_ = ctr.Terminate(ctx)
 	}
 }
 
