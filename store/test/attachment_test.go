@@ -26,23 +26,26 @@ func TestAttachmentStore(t *testing.T) {
 	})
 	require.NoError(t, err)
 
+	// CreatorID is required on DynamoDB (full-table scan without a filter is not supported);
+	// Filename is an in-memory filter applied after the index query.
+	var correctCreatorID int32 = 101
+	var incorrectCreatorID int32 = 102
 	correctFilename := "test.epub"
 	incorrectFilename := "test.png"
 	attachment, err := ts.GetAttachment(ctx, &store.FindAttachment{
-		Filename: &correctFilename,
+		CreatorID: &correctCreatorID,
+		Filename:  &correctFilename,
 	})
 	require.NoError(t, err)
 	require.Equal(t, correctFilename, attachment.Filename)
 	require.Equal(t, int32(1), attachment.ID)
 
 	notFoundAttachment, err := ts.GetAttachment(ctx, &store.FindAttachment{
-		Filename: &incorrectFilename,
+		CreatorID: &correctCreatorID,
+		Filename:  &incorrectFilename,
 	})
 	require.NoError(t, err)
 	require.Nil(t, notFoundAttachment)
-
-	var correctCreatorID int32 = 101
-	var incorrectCreatorID int32 = 102
 	_, err = ts.GetAttachment(ctx, &store.FindAttachment{
 		CreatorID: &correctCreatorID,
 	})

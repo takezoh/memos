@@ -17,7 +17,8 @@ func TestUserStore(t *testing.T) {
 	ts := NewTestingStore(ctx, t)
 	user, err := createTestingHostUser(ctx, ts)
 	require.NoError(t, err)
-	users, err := ts.ListUsers(ctx, &store.FindUser{})
+	// Filter by ID: full-table scan without a filter is not supported on DynamoDB.
+	users, err := ts.ListUsers(ctx, &store.FindUser{ID: &user.ID})
 	require.NoError(t, err)
 	require.Equal(t, 1, len(users))
 	require.Equal(t, store.RoleAdmin, users[0].Role)
@@ -34,9 +35,10 @@ func TestUserStore(t *testing.T) {
 		ID: user.ID,
 	})
 	require.NoError(t, err)
-	users, err = ts.ListUsers(ctx, &store.FindUser{})
+	// Verify user is gone (full-table scan without a filter is not supported on DynamoDB).
+	deletedUser, err := ts.GetUser(ctx, &store.FindUser{ID: &user.ID})
 	require.NoError(t, err)
-	require.Equal(t, 0, len(users))
+	require.Nil(t, deletedUser)
 	ts.Close()
 }
 
@@ -110,12 +112,7 @@ func TestUserListByRole(t *testing.T) {
 	regularUser, err := createTestingUserWithRole(ctx, ts, "regular_user", store.RoleUser)
 	require.NoError(t, err)
 
-	// List all users
-	allUsers, err := ts.ListUsers(ctx, &store.FindUser{})
-	require.NoError(t, err)
-	require.Equal(t, 3, len(allUsers))
-
-	// List only ADMIN users
+	// List only ADMIN users (full-table scan without a filter is not supported on DynamoDB).
 	adminRole := store.RoleAdmin
 	adminOnlyUsers, err := ts.ListUsers(ctx, &store.FindUser{Role: &adminRole})
 	require.NoError(t, err)
@@ -225,9 +222,11 @@ func TestUserListWithLimit(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	// List with limit
+	// List USER-role users with limit (full-table scan without a filter is not supported on DynamoDB).
+	// 5 users were created: 1 admin + 4 RoleUser, so RoleUser query returns 4; limit=3 trims to 3.
+	userRole := store.RoleUser
 	limit := 3
-	users, err := ts.ListUsers(ctx, &store.FindUser{Limit: &limit})
+	users, err := ts.ListUsers(ctx, &store.FindUser{Role: &userRole, Limit: &limit})
 	require.NoError(t, err)
 	require.Equal(t, 3, len(users))
 

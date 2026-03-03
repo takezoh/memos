@@ -3,6 +3,7 @@ package dynamodb
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -169,10 +170,7 @@ func (d *DB) ListReactions(ctx context.Context, find *store.FindReaction) ([]*st
 		}
 
 	default:
-		items, err = d.scanAll(ctx, tableName)
-		if err != nil {
-			return nil, err
-		}
+		return nil, errors.New("unsupported: ListReactions requires at least one filter (ContentID or ContentIDList)")
 	}
 
 	list := make([]*store.Reaction, 0, len(items))
@@ -185,13 +183,9 @@ func (d *DB) ListReactions(ctx context.Context, find *store.FindReaction) ([]*st
 	}
 
 	// Sort by ID asc.
-	for i := 0; i < len(list)-1; i++ {
-		for j := i + 1; j < len(list); j++ {
-			if list[i].ID > list[j].ID {
-				list[i], list[j] = list[j], list[i]
-			}
-		}
-	}
+	sort.Slice(list, func(i, j int) bool {
+		return list[i].ID < list[j].ID
+	})
 
 	return list, nil
 }

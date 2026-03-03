@@ -88,12 +88,7 @@ func TestActivityListMultiple(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// List all activities
-	allActivities, err := ts.ListActivities(ctx, &store.FindActivity{})
-	require.NoError(t, err)
-	require.Equal(t, 2, len(allActivities))
-
-	// List by type
+	// List by type (full-table scan without a filter is not supported on DynamoDB).
 	commentType := store.ActivityTypeMemoComment
 	commentActivities, err := ts.ListActivities(ctx, &store.FindActivity{Type: &commentType})
 	require.NoError(t, err)
@@ -256,8 +251,9 @@ func TestActivityCreatorID(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, user2.ID, activity2.CreatorID)
 
-	// List all and verify creator IDs
-	activities, err := ts.ListActivities(ctx, &store.FindActivity{})
+	// List by type and verify creator IDs (full-table scan without a filter is not supported on DynamoDB).
+	commentType := store.ActivityTypeMemoComment
+	activities, err := ts.ListActivities(ctx, &store.FindActivity{Type: &commentType})
 	require.NoError(t, err)
 	require.Len(t, activities, 2)
 
@@ -293,8 +289,9 @@ func TestActivityListEmpty(t *testing.T) {
 	ctx := context.Background()
 	ts := NewTestingStore(ctx, t)
 
-	// List activities when none exist
-	activities, err := ts.ListActivities(ctx, &store.FindActivity{})
+	// List by type when none exist (full-table scan without a filter is not supported on DynamoDB).
+	commentType := store.ActivityTypeMemoComment
+	activities, err := ts.ListActivities(ctx, &store.FindActivity{Type: &commentType})
 	require.NoError(t, err)
 	require.Len(t, activities, 0)
 

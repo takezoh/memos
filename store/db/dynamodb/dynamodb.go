@@ -72,6 +72,9 @@ func NewDB(prof *profile.Profile) (store.Driver, error) {
 	if err := db.createAllTables(context.Background()); err != nil {
 		return nil, errors.Wrap(err, "failed to create dynamodb tables")
 	}
+	if err := db.ensureGSIs(context.Background()); err != nil {
+		return nil, errors.Wrap(err, "failed to ensure dynamodb gsis")
+	}
 	return db, nil
 }
 

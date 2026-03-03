@@ -2,6 +2,7 @@ package dynamodb
 
 import (
 	"context"
+	"sort"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -104,7 +105,8 @@ func (d *DB) ListInboxes(ctx context.Context, find *store.FindInbox) ([]*store.I
 	switch {
 	case find.ID != nil:
 		out, e := d.client.GetItem(ctx, &dynamodb.GetItemInput{
-			TableName: aws.String(tableName),
+			TableName:      aws.String(tableName),
+			ConsistentRead: aws.Bool(true),
 			Key: map[string]types.AttributeValue{
 				"id": &types.AttributeValueMemberN{Value: numStr(*find.ID)},
 			},
@@ -137,10 +139,7 @@ func (d *DB) ListInboxes(ctx context.Context, find *store.FindInbox) ([]*store.I
 		}
 
 	default:
-		items, err = d.scanAll(ctx, tableName)
-		if err != nil {
-			return nil, err
-		}
+		return nil, errors.New("unsupported: ListInboxes requires at least one filter (ReceiverID or SenderID)")
 	}
 
 	list := make([]*store.Inbox, 0, len(items))
@@ -162,13 +161,9 @@ func (d *DB) ListInboxes(ctx context.Context, find *store.FindInbox) ([]*store.I
 	}
 
 	// Sort by created_ts desc.
-	for i := 0; i < len(list)-1; i++ {
-		for j := i + 1; j < len(list); j++ {
-			if list[i].CreatedTs < list[j].CreatedTs {
-				list[i], list[j] = list[j], list[i]
-			}
-		}
-	}
+	sort.Slice(list, func(i, j int) bool {
+		return list[i].CreatedTs > list[j].CreatedTs
+	})
 
 	list = applyOffsetLimit(list, find.Offset, find.Limit)
 
@@ -190,8 +185,11 @@ func (d *DB) UpdateInbox(ctx context.Context, update *store.UpdateInbox) (*store
 	}
 
 	inboxes, err := d.ListInboxes(ctx, &store.FindInbox{ID: &update.ID})
-	if err != nil || len(inboxes) == 0 {
+	if err != nil {
 		return nil, err
+	}
+	if len(inboxes) == 0 {
+		return nil, errors.Errorf("inbox not found: id=%d", update.ID)
 	}
 	return inboxes[0], nil
 }

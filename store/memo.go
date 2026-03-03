@@ -71,6 +71,12 @@ type FindMemo struct {
 	ExcludeComments bool
 	Filters         []string
 
+	// ViewerID is used by the DynamoDB driver for the home-feed query:
+	// "all PUBLIC+PROTECTED memos, plus all memos by this user (including PRIVATE)".
+	// When set and CreatorID is nil, the driver issues 3 parallel index queries
+	// instead of a full table scan. SQL drivers ignore this field.
+	ViewerID *int32
+
 	// Pagination
 	Limit  *int
 	Offset *int

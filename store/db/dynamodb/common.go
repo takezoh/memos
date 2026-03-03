@@ -184,24 +184,6 @@ func num64Str(n int64) string {
 	return fmt.Sprintf("%d", n)
 }
 
-// deduplicateItems removes duplicate items from a slice based on a key function.
-func deduplicateByID(items []map[string]types.AttributeValue) []map[string]types.AttributeValue {
-	seen := make(map[string]bool)
-	result := make([]map[string]types.AttributeValue, 0, len(items))
-	for _, item := range items {
-		id := strVal(item, "id")
-		if id == "" {
-			// Use numeric id
-			id = fmt.Sprintf("n:%d", int32Val(item, "id"))
-		}
-		if !seen[id] {
-			seen[id] = true
-			result = append(result, item)
-		}
-	}
-	return result
-}
-
 // sortItemsByInt64Desc sorts items by a numeric field descending.
 func sortItemsByInt64Desc(items []map[string]types.AttributeValue, field string) {
 	sort.Slice(items, func(i, j int) bool {

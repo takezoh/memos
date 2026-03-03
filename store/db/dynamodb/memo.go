@@ -4,6 +4,7 @@ import (
 	"context"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -226,7 +227,8 @@ func (d *DB) fetchMemoItems(ctx context.Context, find *store.FindMemo) ([]map[st
 	// Single ID lookup.
 	if find.ID != nil {
 		out, err := d.client.GetItem(ctx, &dynamodb.GetItemInput{
-			TableName: aws.String(tableName),
+			TableName:      aws.String(tableName),
+			ConsistentRead: aws.Bool(true),
 			Key: map[string]types.AttributeValue{
 				"id": &types.AttributeValueMemberN{Value: numStr(*find.ID)},
 			},
@@ -253,39 +255,69 @@ func (d *DB) fetchMemoItems(ctx context.Context, find *store.FindMemo) ([]map[st
 		return items, nil
 	}
 
-	// List of IDs.
+	// List of IDs — use BatchGetItem to reduce N round trips to ceil(N/100).
 	if len(find.IDList) > 0 {
 		var items []map[string]types.AttributeValue
-		for _, id := range find.IDList {
-			out, err := d.client.GetItem(ctx, &dynamodb.GetItemInput{
-				TableName: aws.String(tableName),
-				Key: map[string]types.AttributeValue{
-					"id": &types.AttributeValueMemberN{Value: numStr(id)},
-				},
-			})
-			if err != nil {
-				return nil, errors.Wrap(err, "failed to get memo by id")
+		const batchSize = 100
+		for i := 0; i < len(find.IDList); i += batchSize {
+			end := i + batchSize
+			if end > len(find.IDList) {
+				end = len(find.IDList)
 			}
-			if out.Item != nil {
-				items = append(items, out.Item)
+			chunk := find.IDList[i:end]
+
+			keys := make([]map[string]types.AttributeValue, 0, len(chunk))
+			for _, id := range chunk {
+				keys = append(keys, map[string]types.AttributeValue{
+					"id": &types.AttributeValueMemberN{Value: numStr(id)},
+				})
+			}
+
+			requestItems := map[string]types.KeysAndAttributes{
+				tableName: {Keys: keys, ConsistentRead: aws.Bool(true)},
+			}
+			for len(requestItems) > 0 {
+				out, err := d.client.BatchGetItem(ctx, &dynamodb.BatchGetItemInput{
+					RequestItems: requestItems,
+				})
+				if err != nil {
+					return nil, errors.Wrap(err, "failed to batch get memos by id list")
+				}
+				items = append(items, out.Responses[tableName]...)
+				requestItems = out.UnprocessedKeys
 			}
 		}
 		return items, nil
 	}
 
-	// List of UIDs.
+	// List of UIDs — query uid-index in parallel to reduce total latency.
 	if len(find.UIDList) > 0 {
+		type uidResult struct {
+			items []map[string]types.AttributeValue
+			err   error
+		}
+		results := make([]uidResult, len(find.UIDList))
+		var wg sync.WaitGroup
+		for i, uid := range find.UIDList {
+			wg.Add(1)
+			go func(idx int, u string) {
+				defer wg.Done()
+				fetched, err := d.queryIndex(ctx, tableName, "uid-index",
+					"#uid = :uid",
+					map[string]string{"#uid": "uid"},
+					map[string]types.AttributeValue{":uid": &types.AttributeValueMemberS{Value: u}},
+				)
+				results[idx] = uidResult{items: fetched, err: err}
+			}(i, uid)
+		}
+		wg.Wait()
+
 		var items []map[string]types.AttributeValue
-		for _, uid := range find.UIDList {
-			fetched, err := d.queryIndex(ctx, tableName, "uid-index",
-				"#uid = :uid",
-				map[string]string{"#uid": "uid"},
-				map[string]types.AttributeValue{":uid": &types.AttributeValueMemberS{Value: uid}},
-			)
-			if err != nil {
-				return nil, err
+		for _, r := range results {
+			if r.err != nil {
+				return nil, r.err
 			}
-			items = append(items, fetched...)
+			items = append(items, r.items...)
 		}
 		return items, nil
 	}
@@ -304,7 +336,119 @@ func (d *DB) fetchMemoItems(ctx context.Context, find *store.FindMemo) ([]map[st
 		return items, err
 	}
 
-	// Full scan (fallback).
+	// Home-feed query: ViewerID is set with no specific CreatorID.
+	// Fetches PUBLIC + PROTECTED (all) + creator's own memos (all visibilities) in
+	// parallel, then deduplicates by ID. The CEL filter applied later in ListMemos
+	// handles the final per-memo visibility check (kept for SQL driver compatibility).
+	if find.ViewerID != nil && find.CreatorID == nil {
+		type result struct {
+			items []map[string]types.AttributeValue
+			err   error
+		}
+		ch := make([]result, 3)
+		var wg sync.WaitGroup
+
+		// ① All PUBLIC memos.
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ch[0].items, ch[0].err = d.queryIndex(ctx, tableName, "visibility-index",
+				"#v = :v",
+				map[string]string{"#v": "visibility"},
+				map[string]types.AttributeValue{":v": &types.AttributeValueMemberS{Value: "PUBLIC"}},
+			)
+		}()
+
+		// ② All PROTECTED memos.
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ch[1].items, ch[1].err = d.queryIndex(ctx, tableName, "visibility-index",
+				"#v = :v",
+				map[string]string{"#v": "visibility"},
+				map[string]types.AttributeValue{":v": &types.AttributeValueMemberS{Value: "PROTECTED"}},
+			)
+		}()
+
+		// ③ All memos by the viewer (includes PRIVATE; PUBLIC/PROTECTED by viewer are deduped below).
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			indexName := "creator_created-index"
+			if find.OrderByUpdatedTs {
+				indexName = "creator_updated-index"
+			}
+			ch[2].items, ch[2].err = d.queryIndex(ctx, tableName, indexName,
+				"creator_id = :cid", nil,
+				map[string]types.AttributeValue{":cid": &types.AttributeValueMemberN{Value: numStr(*find.ViewerID)}},
+			)
+		}()
+
+		wg.Wait()
+
+		// Merge with deduplication by numeric ID.
+		seen := make(map[string]bool)
+		var items []map[string]types.AttributeValue
+		for _, r := range ch {
+			if r.err != nil {
+				return nil, r.err
+			}
+			for _, item := range r.items {
+				idAttr, ok := item["id"]
+				if !ok {
+					continue
+				}
+				idN, ok := idAttr.(*types.AttributeValueMemberN)
+				if !ok {
+					continue
+				}
+				if seen[idN.Value] {
+					continue
+				}
+				seen[idN.Value] = true
+				items = append(items, item)
+			}
+		}
+		return items, nil
+	}
+
+	// Query by visibility list — each value is a separate partition in visibility-index.
+	// Handles unauthenticated public access (VisibilityList=[Public]) and any multi-visibility
+	// query that has no creator constraint.
+	if len(find.VisibilityList) > 0 {
+		type visResult struct {
+			items []map[string]types.AttributeValue
+			err   error
+		}
+		results := make([]visResult, len(find.VisibilityList))
+		var wg sync.WaitGroup
+		for i, vis := range find.VisibilityList {
+			wg.Add(1)
+			go func(idx int, v store.Visibility) {
+				defer wg.Done()
+				fetched, err := d.queryIndex(ctx, tableName, "visibility-index",
+					"#v = :v",
+					map[string]string{"#v": "visibility"},
+					map[string]types.AttributeValue{":v": &types.AttributeValueMemberS{Value: string(v)}},
+				)
+				results[idx] = visResult{items: fetched, err: err}
+			}(i, vis)
+		}
+		wg.Wait()
+
+		var items []map[string]types.AttributeValue
+		for _, r := range results {
+			if r.err != nil {
+				return nil, r.err
+			}
+			items = append(items, r.items...)
+		}
+		return items, nil
+	}
+
+	// Full scan (fallback — only reached by the logged-in home feed pattern where
+	// the service layer emits a CEL filter "creator_id==X || visibility in [...]"
+	// instead of setting VisibilityList/CreatorID directly).
 	return d.scanAll(ctx, tableName)
 }
 

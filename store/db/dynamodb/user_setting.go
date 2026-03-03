@@ -86,10 +86,7 @@ func (d *DB) ListUserSettings(ctx context.Context, find *store.FindUserSetting) 
 		}
 
 	default:
-		items, err = d.scanAll(ctx, tableName)
-		if err != nil {
-			return nil, err
-		}
+		return nil, errors.New("unsupported: ListUserSettings requires at least one filter (UserID or Key)")
 	}
 
 	list := make([]*store.UserSetting, 0, len(items))

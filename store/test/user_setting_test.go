@@ -24,7 +24,8 @@ func TestUserSettingStore(t *testing.T) {
 		Value:  &storepb.UserSetting_General{General: &storepb.GeneralUserSetting{Locale: "en"}},
 	})
 	require.NoError(t, err)
-	list, err := ts.ListUserSettings(ctx, &store.FindUserSetting{})
+	// UserID is required on DynamoDB (full-table scan without a filter is not supported).
+	list, err := ts.ListUserSettings(ctx, &store.FindUserSetting{UserID: &user.ID})
 	require.NoError(t, err)
 	require.Equal(t, 1, len(list))
 	ts.Close()

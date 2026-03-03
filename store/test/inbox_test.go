@@ -154,16 +154,15 @@ func TestInboxListByStatus(t *testing.T) {
 	_, err = ts.UpdateInbox(ctx, &store.UpdateInbox{ID: inbox2.ID, Status: store.ARCHIVED})
 	require.NoError(t, err)
 
-	// List by UNREAD status
+	// ReceiverID is required on DynamoDB; Status is an in-memory filter.
 	unreadStatus := store.UNREAD
-	inboxes, err := ts.ListInboxes(ctx, &store.FindInbox{Status: &unreadStatus})
+	inboxes, err := ts.ListInboxes(ctx, &store.FindInbox{ReceiverID: &user.ID, Status: &unreadStatus})
 	require.NoError(t, err)
 	require.Len(t, inboxes, 1)
 	require.Equal(t, store.UNREAD, inboxes[0].Status)
 
-	// List by ARCHIVED status
 	archivedStatus := store.ARCHIVED
-	inboxes, err = ts.ListInboxes(ctx, &store.FindInbox{Status: &archivedStatus})
+	inboxes, err = ts.ListInboxes(ctx, &store.FindInbox{ReceiverID: &user.ID, Status: &archivedStatus})
 	require.NoError(t, err)
 	require.Len(t, inboxes, 1)
 	require.Equal(t, store.ARCHIVED, inboxes[0].Status)
@@ -195,9 +194,9 @@ func TestInboxListByMessageType(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// List by MEMO_COMMENT type
+	// List by MEMO_COMMENT type (ReceiverID required on DynamoDB; MessageType is an in-memory filter).
 	memoCommentType := storepb.InboxMessage_MEMO_COMMENT
-	inboxes, err := ts.ListInboxes(ctx, &store.FindInbox{MessageType: &memoCommentType})
+	inboxes, err := ts.ListInboxes(ctx, &store.FindInbox{ReceiverID: &user.ID, MessageType: &memoCommentType})
 	require.NoError(t, err)
 	require.Len(t, inboxes, 2)
 	for _, inbox := range inboxes {

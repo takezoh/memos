@@ -72,7 +72,8 @@ func (d *DB) ListIdentityProviders(ctx context.Context, find *store.FindIdentity
 
 	if find.ID != nil {
 		out, e := d.client.GetItem(ctx, &dynamodb.GetItemInput{
-			TableName: aws.String(tableName),
+			TableName:      aws.String(tableName),
+			ConsistentRead: aws.Bool(true),
 			Key: map[string]types.AttributeValue{
 				"id": &types.AttributeValueMemberN{Value: numStr(*find.ID)},
 			},
@@ -125,8 +126,11 @@ func (d *DB) UpdateIdentityProvider(ctx context.Context, update *store.UpdateIde
 
 	if len(setExprs) == 0 {
 		idps, err := d.ListIdentityProviders(ctx, &store.FindIdentityProvider{ID: &update.ID})
-		if err != nil || len(idps) == 0 {
+		if err != nil {
 			return nil, err
+		}
+		if len(idps) == 0 {
+			return nil, errors.Errorf("identity provider not found: id=%d", update.ID)
 		}
 		return idps[0], nil
 	}

@@ -127,6 +127,7 @@ func applyVisibilityFilter(find *store.FindMemo, userID int32) {
 		find.VisibilityList = []store.Visibility{store.Public}
 	} else {
 		find.Filters = append(find.Filters, fmt.Sprintf(`creator_id == %d || visibility in ["PUBLIC", "PROTECTED"]`, userID))
+		find.ViewerID = &userID
 	}
 }
 

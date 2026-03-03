@@ -184,6 +184,8 @@ func (s *APIV1Service) ListMemos(ctx context.Context, request *v1pb.ListMemosReq
 		if memoFind.CreatorID == nil {
 			filter := fmt.Sprintf(`creator_id == %d || visibility in ["PUBLIC", "PROTECTED"]`, currentUser.ID)
 			memoFind.Filters = append(memoFind.Filters, filter)
+			viewerID := currentUser.ID
+			memoFind.ViewerID = &viewerID
 		} else if *memoFind.CreatorID != currentUser.ID {
 			memoFind.VisibilityList = []store.Visibility{store.Public, store.Protected}
 		}

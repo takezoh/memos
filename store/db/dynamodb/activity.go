@@ -101,7 +101,8 @@ func (d *DB) ListActivities(ctx context.Context, find *store.FindActivity) ([]*s
 	switch {
 	case find.ID != nil:
 		out, e := d.client.GetItem(ctx, &dynamodb.GetItemInput{
-			TableName: aws.String(tableName),
+			TableName:      aws.String(tableName),
+			ConsistentRead: aws.Bool(true),
 			Key: map[string]types.AttributeValue{
 				"id": &types.AttributeValueMemberN{Value: numStr(*find.ID)},
 			},
@@ -124,10 +125,7 @@ func (d *DB) ListActivities(ctx context.Context, find *store.FindActivity) ([]*s
 		}
 
 	default:
-		items, err = d.scanAll(ctx, tableName)
-		if err != nil {
-			return nil, err
-		}
+		return nil, errors.New("unsupported: ListActivities requires at least one filter (ID or Type)")
 	}
 
 	list := make([]*store.Activity, 0, len(items))

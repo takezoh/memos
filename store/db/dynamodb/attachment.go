@@ -2,6 +2,7 @@ package dynamodb
 
 import (
 	"context"
+	"sort"
 	"strings"
 	"time"
 
@@ -144,7 +145,8 @@ func (d *DB) ListAttachments(ctx context.Context, find *store.FindAttachment) ([
 	switch {
 	case find.ID != nil:
 		out, e := d.client.GetItem(ctx, &dynamodb.GetItemInput{
-			TableName: aws.String(tableName),
+			TableName:      aws.String(tableName),
+			ConsistentRead: aws.Bool(true),
 			Key: map[string]types.AttributeValue{
 				"id": &types.AttributeValueMemberN{Value: numStr(*find.ID)},
 			},
@@ -210,10 +212,7 @@ func (d *DB) ListAttachments(ctx context.Context, find *store.FindAttachment) ([
 		}
 
 	default:
-		items, err = d.scanAll(ctx, tableName)
-		if err != nil {
-			return nil, err
-		}
+		return nil, errors.New("unsupported: ListAttachments requires at least one filter (ID, MemoIDList, CreatorID, or StorageType)")
 	}
 
 	list := make([]*store.Attachment, 0, len(items))
@@ -264,13 +263,9 @@ func (d *DB) ListAttachments(ctx context.Context, find *store.FindAttachment) ([
 	}
 
 	// Sort by updated_ts desc.
-	for i := 0; i < len(list)-1; i++ {
-		for j := i + 1; j < len(list); j++ {
-			if list[i].UpdatedTs < list[j].UpdatedTs {
-				list[i], list[j] = list[j], list[i]
-			}
-		}
-	}
+	sort.Slice(list, func(i, j int) bool {
+		return list[i].UpdatedTs > list[j].UpdatedTs
+	})
 
 	list = applyOffsetLimit(list, find.Offset, find.Limit)
 
